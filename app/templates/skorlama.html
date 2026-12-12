@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% from "macros.html" import status, seg_badge, budget, uvs_bar %}
+{% block title %}Skorlama{% endblock %}
+{% block heading %}Skorlama & Segmentler{% endblock %}
+{% block subheading %}Run başlat (kota kilidi, BR-08) · segment listeleri · hedef kitle dışa aktarımı (rıza filtresi, BR-14){% endblock %}
+{% block content %}
+<div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+  <div class="card">
+    <div class="card-h"><span class="card-t">Skorlamayı çalıştır</span></div>
+    <form method="post" action="/skorlama" class="p-5 space-y-3">
+      <div><label class="lbl">Veri seti (yalnız validated / scored, BR-07)</label>
+        <select name="dataset_id" class="inp">
+          {% for d in datasets %}<option value="{{ d.dataset_id }}">{{ d.dataset_name }} · {{ d.status }}</option>{% else %}<option value="">— doğrulanmış veri seti yok —</option>{% endfor %}
+        </select></div>
+      <div><label class="lbl">Model</label>
+        <select name="model_id" class="inp">
+          {% for m in models %}<option value="{{ m.model_id }}" {% if m.is_default %}selected{% endif %}>{{ m.model_name }}{% if m.is_default %} (varsayılan){% endif %}</option>{% endfor %}
+        </select></div>
+      <button class="btn-primary w-full" {% if not datasets %}disabled{% endif %}>Skorlamayı çalıştır</button>
+      {% if quota %}
+      <div class="rounded-lg bg-slate-50 p-3 text-xs space-y-1.5">
+        <div class="flex justify-between"><span class="text-slate-500">Dönem kotası</span><span class="tabular-nums font-medium">{{ quota.rows_used|int }} / {{ quota.monthly_row_quota|int }}</span></div>
+        <div class="h-2 rounded-full bg-slate-200 overflow-hidden"><div class="h-full {% if quota.usage_pct >= 95 %}bg-rose-500{% elif quota.usage_pct >= 75 %}bg-amber-500{% else %}bg-emerald-500{% endif %}" style="width: {{ [quota.usage_pct, 100]|min }}%"></div></div>
+        <div class="flex justify-between text-slate-500"><span>dönem başı {{ quota.period_start|date }}</span><span>kalan <b class="text-slate-700">{{ quota.rows_remaining|int }}</b> satır</span></div>
+      </div>
+      {% endif %}
+      <p class="text-[11px] text-slate-500 leading-relaxed">Başlatma tek kısa transaction'da: <code>clients</code> satırı <code>FOR UPDATE</code> ile kilitlenir, dönem kullanımı kilit altında okunur, kota yetiyorsa run açılır. İki sekmeden aynı anda denenirse ikincisi kilitte bekler ve güncel toplamı görür.{% if run_hold %} <b class="text-amber-700">Demo modu: run {{ run_hold|int }} sn 'running' kalır.</b>{% endif %}</p>
+    </form>
+  </div>
+
+  <div class="card xl:col-span-2 overflow-hidden">
+    <div class="card-h"><span class="card-t">Run geçmişi</span><span class="text-xs text-slate-500">rows_scored kotaya sayılır; 'failed' sayılmaz</span></div>
+    <table class="tbl text-xs">
+      <thead><tr><th>Run</th><th>Başlangıç</th><th>Süre</th><th>Veri seti</th><th>Model</th><th>Durum</th><th class="num">Skorlanan</th></tr></thead>
+      <tbody>
+      {% for r in runs %}
+        <tr>
+          <td class="font-medium">#{{ r.run_id }}</td>
+          <td>{{ r.started_at|date(true) }}</td>
+          <td class="tabular-nums">{% if r.finished_at %}{{ ((r.finished_at - r.started_at).total_seconds())|num(1) }} sn{% else %}…{% endif %}</td>
+          <td>{{ r.dataset_name }}</td><td>{{ r.model_name }}</td>
+          <td>{{ status(r.status) }}{% if r.error_message %}<div class="text-rose-600 mt-0.5">{{ r.error_message[:80] }}</div>{% endif %}</td>
+          <td class="num">{{ r.rows_scored|int }}{% if r.status == 'success' and not r.score_rows %} <span class="text-slate-400" title="Geçmiş dönem kullanımı — skor satırları seed'de yok">*</span>{% endif %}</td>
+        </tr>
+      {% else %}<tr><td colspan="7" class="text-center text-slate-500 py-6">Henüz run yok.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if summary %}
+<div class="card overflow-hidden">
+  <div class="card-h"><span class="card-t">Segmentler — son başarılı run</span><span class="text-xs text-slate-500">öncelik sırasıyla değerlendirilir; ilk eşleşen kazanır</span></div>
+  <div class="grid grid-cols-2 md:grid-cols-5 border-b border-slate-100">
+    {% for s in summary %}
+      <a href="?segment={{ s.segment_code }}" class="p-4 border-r border-slate-100 last:border-r-0 hover:bg-slate-50 {% if s.segment_code == segment %}bg-brand-50/60{% endif %}">
+        <div class="flex items-center justify-between">{{ seg_badge(s.segment_code, s.segment_name) }}<span class="text-[10px] text-slate-400">#{{ s.priority }}</span></div>
+        <div class="mt-2 text-2xl font-semibold tabular-nums">{{ s.customers }}</div>
+        <div class="text-[11px] text-slate-500">ort. UVS {{ s.avg_uvs|num(1) if s.avg_uvs is not none else '—' }} · {{ s.ad_frequency_per_month }}/ay · {{ budget(s.budget_tier) }}</div>
+      </a>
+    {% endfor %}
+  </div>
+  {% set cur = summary|selectattr('segment_code', 'equalto', segment)|first %}
+  {% if cur %}<p class="px-5 py-3 text-xs text-slate-600 bg-slate-50 border-b border-slate-100"><b>{{ cur.segment_name }}:</b> {{ cur.description }}</p>{% endif %}
+  <table class="tbl text-xs">
+    <thead><tr><th>Müşteri</th><th>E-posta</th><th>Odak kategori</th><th class="num">Yakınlık</th><th class="num">Churn</th><th class="num">UVS</th><th>Dışa aktarılabilir</th></tr></thead>
+    <tbody>
+    {% for m in members %}
+      <tr>
+        <td><a href="/musteriler/{{ m.customer_id }}" class="text-brand-700 hover:underline" title="KVKK: tam kimlik yalnız müşteri sayfasında (BR-15)">{{ m.name_masked or '—' }}</a> <span class="font-mono text-slate-400">{{ m.external_ref }}</span></td>
+        <td class="font-mono text-xs">{{ m.email_masked or '—' }}</td>
+        <td>{{ m.focus_category_label or '—' }}</td>
+        <td class="num">{{ m.focus_affinity|num(2) }}</td>
+        <td class="num">{{ m.churn_risk|num(2) }}</td>
+        <td>{{ uvs_bar(m.uvs) }}</td>
+        <td>{% if m.advertisable %}<span class="text-emerald-600">evet</span>{% elif not m.consent_marketing %}<span class="text-rose-600">rıza yok</span>{% else %}<span class="text-slate-500">bütçe yok</span>{% endif %}</td>
+      </tr>
+    {% else %}<tr><td colspan="7" class="text-center text-slate-500 py-6">Bu segmentte müşteri yok.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card" id="export">
+  <div class="card-h"><span class="card-t">Hedef kitleyi dışa aktar</span><span class="text-xs text-slate-500">Meta Ads / Google Ads'e yüklenecek audience dosyası</span></div>
+  <form method="post" action="/skorlama/export" class="p-5 grid grid-cols-1 lg:grid-cols-3 gap-6 items-center"
+        hx-get="/skorlama/sayac" hx-trigger="change, load" hx-target="#export-counter" hx-swap="outerHTML">
+    <div class="flex flex-wrap gap-3">
+      {% for s in summary %}
+        <label class="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm cursor-pointer hover:bg-slate-50">
+          <input type="checkbox" name="segment" value="{{ s.segment_code }}" {% if s.segment_code in ('vip', 'aggressive', 'retention') %}checked{% endif %}>
+          {{ s.segment_name }} <span class="text-slate-400 text-xs">{{ s.customers }}</span>
+        </label>
+      {% endfor %}
+    </div>
+    <div id="export-counter"></div>
+    <div>
+      <button class="btn-primary w-full">CSV indir ve belge numarası al</button>
+      <p class="mt-2 text-[11px] text-slate-500">Yalnız <code>advertisable</code> satırlar: pazarlama izni olmayan (BR-14) ya da bütçesi <code>none</code> olan segmentteki müşteri bu dosyaya hiçbir yoldan giremez. Dosyada okunabilir e-posta yoktur, yalnız SHA-256 özeti (BR-15). Her indirme boşluksuz numaralı bir yasal kayıttır (BR-16).</p>
+    </div>
+  </form>
+</div>
+
+<div class="card">
+  <div class="card-h"><span class="card-t">Dışa aktarma belgeleri</span><span class="text-xs text-slate-500">KVKK hesap verebilirlik kaydı · boşluksuz numara · değiştirilemez (BR-16)</span></div>
+  <table class="tbl">
+    <thead><tr><th>Belge no</th><th>Tarih</th><th>Run</th><th>Segmentler</th><th class="text-right">Aktarılan</th><th class="text-right">Dışarıda kalan</th></tr></thead>
+    <tbody>
+    {% for e in exports %}
+      <tr><td class="font-mono font-medium">{{ e.document_no }}</td><td>{{ e.created_at|date }}</td><td>#{{ e.run_id }}</td>
+          <td class="text-xs">{{ e.segments or '—' }}</td><td class="text-right tabular-nums">{{ e.rows_exported|int }}</td>
+          <td class="text-right tabular-nums text-rose-700">{{ e.rows_withheld|int }}</td></tr>
+    {% else %}<tr><td colspan="6" class="text-center text-slate-500 py-6">Henüz dışa aktarma yapılmadı.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="card p-8 text-center text-slate-500">Bu abone için henüz başarılı bir skorlama yok. Yukarıdan ilk skorlamayı çalıştırın.</div>
+{% endif %}
+{% endblock %}

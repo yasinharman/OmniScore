@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% from "macros.html" import seg_badge, uvs_bar %}
+{% block title %}Müşteriler{% endblock %}
+{% block heading %}Müşteriler{% endblock %}
+{% block subheading %}Abonenin veri setlerindeki kişiler — segment ve UVS son başarılı skorlamadan gelir{% endblock %}
+{% block content %}
+<div class="flex flex-wrap items-end justify-between gap-4">
+  <form method="get" class="flex flex-wrap items-end gap-3">
+    <div><label class="lbl">Ara</label><input name="q" value="{{ q }}" class="inp !w-72" placeholder="kimlik, ad, e-posta"></div>
+    <div><label class="lbl">Segment</label>
+      <select name="segment" class="inp !w-44">
+        <option value="">Tümü</option>
+        {% for s in segments %}<option value="{{ s.segment_code }}" {% if s.segment_code == segment %}selected{% endif %}>{{ s.segment_name }} ({{ s.customers }})</option>{% endfor %}
+      </select></div>
+    <button class="btn-ghost">Filtrele</button>
+  </form>
+  <div class="flex gap-2">
+    <a href="/kategoriler" class="btn-ghost">Kategoriler</a>
+    <a href="/musteriler/yeni" class="btn-primary">+ Müşteri ekle</a>
+  </div>
+</div>
+
+<div class="card overflow-hidden">
+  <div class="card-h"><span class="card-t">{{ data.total|int }} müşteri</span>
+    <span class="text-xs text-slate-500">sayfa {{ data.page }} / {{ data.pages }}</span></div>
+  <table class="tbl">
+    <thead><tr><th>Kimlik</th><th>Ad</th><th>E-posta</th><th>Segment</th><th class="num">İşlem</th><th class="num">Net harcama</th><th class="num">Son işlem</th><th class="num">UVS</th><th>İzin</th></tr></thead>
+    <tbody>
+    {% for c in data.rows %}
+      <tr class="cursor-pointer" onclick="location.href='/musteriler/{{ c.customer_id }}'">
+        <td class="font-mono text-xs text-brand-700">{{ c.external_ref }}</td>
+        <td title="KVKK: tam kimlik yalnız müşteri sayfasında (BR-15)">{{ c.first_name_masked or '' }} {{ c.last_name_masked or '' }}</td>
+        <td class="text-xs text-slate-500 font-mono">{{ c.email_masked or '—' }}</td>
+        <td>{{ seg_badge(c.segment_code, c.segment_name) }}</td>
+        <td class="num">{{ c.frequency|int if c.frequency is not none else '—' }}</td>
+        <td class="num">{{ c.monetary_net|num }}</td>
+        <td class="num text-xs">{% if c.recency_days is not none %}{{ c.recency_days }} gün önce{% else %}—{% endif %}</td>
+        <td>{{ uvs_bar(c.uvs) }}</td>
+        <td>{% if c.consent_marketing %}<span class="text-emerald-600 text-xs">var</span>{% else %}<span class="text-rose-600 text-xs">yok</span>{% endif %}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="9" class="text-center text-slate-500 py-8">Kayıt bulunamadı.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if data.pages > 1 %}
+  <div class="px-5 py-3 flex justify-end gap-2 border-t border-slate-100">
+    {% for p in range(1, data.pages + 1) %}
+      <a href="?q={{ q }}&segment={{ segment }}&page={{ p }}" class="btn-sm {% if p == data.page %}btn-primary{% else %}btn-ghost{% endif %}">{{ p }}</a>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,7 @@
+# OmniScore -- Python dependencies (engine + application). Python 3.12+.
+fastapi>=0.115
+uvicorn[standard]>=0.30
+jinja2>=3.1
+python-multipart>=0.0.9
+pymysql>=1.1          # MySQL 8.4 driver (pure Python)
+cryptography>=42      # MySQL 8 caching_sha2_password authentication

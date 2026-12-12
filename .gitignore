@@ -1,0 +1,18 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+venv/
+scripts/_erd_wrapper.html
+exports/
+*.log
+uploads/
+
+# yalnız çalışan proje GitHub'da: belgeler, rehberler, raporlar ve arşiv yerelde kalır
+/docs/
+/rehberler/
+/teslimat/
+/archive/
+/ss/
+/sql/_variant_urun_katmani/
+/*.pdf

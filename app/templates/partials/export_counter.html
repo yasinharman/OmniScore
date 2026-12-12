@@ -1,0 +1,5 @@
+<div id="export-counter" class="grid grid-cols-3 gap-3 text-center">
+  <div class="rounded-lg bg-slate-50 p-3"><div class="text-2xl font-semibold tabular-nums">{{ c.selected|int }}</div><div class="text-[11px] text-slate-500">seçili</div></div>
+  <div class="rounded-lg bg-rose-50 p-3"><div class="text-2xl font-semibold tabular-nums text-rose-700">{{ c.without_consent|int }}</div><div class="text-[11px] text-rose-700/80">rızası yok</div></div>
+  <div class="rounded-lg bg-emerald-50 p-3"><div class="text-2xl font-semibold tabular-nums text-emerald-700">{{ c.exportable|int }}</div><div class="text-[11px] text-emerald-700/80">dışa aktarılabilir</div></div>
+</div>

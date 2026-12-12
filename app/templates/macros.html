@@ -1,0 +1,39 @@
+{% macro flash_card(f) -%}
+  {% if f.kind == 'ok' %}
+    <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-3 text-sm text-emerald-900 flex items-start gap-3">
+      <span class="mt-0.5 font-bold">✓</span><span>{{ f.text }}</span>
+    </div>
+  {% else %}
+    <div class="rounded-xl border border-rose-200 bg-rose-50 px-5 py-3 text-sm text-rose-900 flex items-start gap-3" role="alert">
+      <span class="mt-0.5 font-bold">!</span>
+      <div>
+        <div>{{ f.text }}</div>
+        {% if f.code %}<div class="mt-1 font-mono text-[11px] text-rose-700/80">veritabanı: {{ f.code }}</div>{% endif %}
+      </div>
+    </div>
+  {% endif %}
+{%- endmacro %}
+
+{% macro status(s) -%}
+  <span class="badge {{ STATUS_STYLES.get(s, 'bg-slate-100 text-slate-700') }}">{{ s }}</span>
+{%- endmacro %}
+
+{% macro seg_badge(code, name) -%}
+  {% if code %}
+    <span class="badge text-white" style="background: {{ SEGMENT_COLORS.get(code, '#64748b') }}">{{ name }}</span>
+  {% else %}<span class="text-slate-400 text-xs">skorlanmadı</span>{% endif %}
+{%- endmacro %}
+
+{% macro budget(tier) -%}
+  {% set styles = {'none': 'bg-slate-100 text-slate-500', 'low': 'bg-sky-100 text-sky-800', 'medium': 'bg-indigo-100 text-indigo-800', 'high': 'bg-amber-100 text-amber-800'} %}
+  <span class="badge {{ styles.get(tier, '') }}">{{ tier }}</span>
+{%- endmacro %}
+
+{% macro uvs_bar(v) -%}
+  {% if v is not none %}
+  <div class="flex items-center gap-2 justify-end">
+    <div class="w-16 h-1.5 rounded-full bg-slate-200 overflow-hidden"><div class="h-full bg-brand-500" style="width: {{ v }}%"></div></div>
+    <span class="tabular-nums text-xs w-10 text-right">{{ v|num(1) }}</span>
+  </div>
+  {% else %}<span class="text-slate-400">—</span>{% endif %}
+{%- endmacro %}

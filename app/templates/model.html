@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% from "macros.html" import flash_card, budget %}
+{% block title %}Model ayarları{% endblock %}
+{% block heading %}Model Ayarları{% endblock %}
+{% block subheading %}Ağırlıklar ve eşikler iş kararıdır — kodda değil, <code>scoring_models</code> ve <code>segments</code> tablolarında{% endblock %}
+{% block content %}
+<div class="flex flex-wrap items-center gap-2">
+  {% for x in models %}
+    <a href="/model?model_id={{ x.model_id }}" class="btn-sm {% if m and x.model_id == m.model_id %}btn-primary{% else %}btn-ghost{% endif %}">{{ x.model_name }}{% if x.is_default %} ★{% endif %}</a>
+  {% endfor %}
+  <form method="post" action="/model/yeni" class="flex gap-2 ml-auto">
+    <input name="model_name" class="inp !py-1.5 !w-56" placeholder="Yeni model adı" required>
+    <input type="hidden" name="copy_from" value="{{ m.model_id if m else '' }}">
+    <button class="btn-ghost btn-sm">Bu modeli kopyala</button>
+  </form>
+</div>
+
+{% if m %}
+<div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+  <div class="card xl:col-span-1">
+    <div class="card-h"><span class="card-t">UVS ağırlıkları</span>
+      <span id="wsum" class="text-sm font-semibold tabular-nums"></span></div>
+    <form method="post" action="/model" class="p-5 space-y-4" id="model-form">
+      {% if form_error %}{{ flash_card(form_error) }}{% endif %}
+      <input type="hidden" name="model_id" value="{{ m.model_id }}">
+      <div><label class="lbl">Model adı</label><input name="model_name" class="inp" value="{{ m.model_name }}"></div>
+      {% for f, label, hint in [
+          ('w_ltv', 'LTV', 'geçmiş harcama — gelecek harcamanın en güçlü göstergesi'),
+          ('w_trend', 'Trend', 'son 90 gün / önceki 90 gün'),
+          ('w_engagement', 'Etkileşim', 'işlem sıklığı'),
+          ('w_retention', 'Elde tutma', 'churn riskinin tersi'),
+          ('w_profitability', 'Kârlılık', 'marj yüzdeliği')] %}
+        <div>
+          <div class="flex justify-between"><label class="lbl">{{ label }} <span class="font-normal text-slate-400">· {{ hint }}</span></label></div>
+          <div class="flex items-center gap-3">
+            <input type="range" min="0" max="1" step="0.005" value="{{ m[f] }}" class="flex-1 accent-indigo-600" oninput="this.nextElementSibling.value=(+this.value).toFixed(3); sum()">
+            <input name="{{ f }}" value="{{ '%.3f'|format(m[f]|float) }}" class="inp !w-24 text-right tabular-nums w-input" oninput="this.previousElementSibling.value=this.value; sum()">
+          </div>
+        </div>
+      {% endfor %}
+      <div class="grid grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+        <div><label class="lbl">Churn tabanı (gün)</label><input name="churn_floor_days" class="inp" value="{{ m.churn_floor_days }}"></div>
+        <div><label class="lbl">Churn fallback (gün)</label><input name="churn_fallback_days" class="inp" value="{{ m.churn_fallback_days }}"></div>
+        <div><label class="lbl">Churn tavanı</label><input name="churn_risk_cap" class="inp" value="{{ m.churn_risk_cap }}"></div>
+        <div><label class="lbl">LTV eşiği (Dışla / Kurtar ayrımı)</label><input name="ltv_threshold" class="inp" value="{{ m.ltv_threshold }}"></div>
+      </div>
+      <button class="btn-primary w-full" id="save-btn">Kaydet</button>
+      <p class="text-[11px] text-slate-500">Toplam 1.000 değilse düğme kapanır — bu yalnız nezaket. Asıl kural veritabanında: <code>chk_models_weights_sum</code> (BR-12). Düğmeyi atlayan bir istek de reddedilir.</p>
+    </form>
+    <div class="px-5 pb-5 flex gap-2">
+      {% if not m.is_default %}
+        <form method="post" action="/model/{{ m.model_id }}/varsayilan"><button class="btn-ghost btn-sm">Varsayılan yap</button></form>
+        <form method="post" action="/model/{{ m.model_id }}/sil" onsubmit="return confirm('Model silinsin mi?')"><button class="btn-danger btn-sm">Sil</button></form>
+      {% else %}<span class="text-xs text-slate-500">★ Bu abonenin varsayılan modeli (BR-13: abone başına bir tane).</span>{% endif %}
+    </div>
+  </div>
+
+  <div class="card xl:col-span-2 overflow-hidden">
+    <div class="card-h"><span class="card-t">Segment tanımları</span><span class="text-xs text-slate-500">öncelik sırası: yüksek churn her şeyin önüne geçer</span></div>
+    <div class="overflow-x-auto">
+    <table class="tbl text-xs">
+      <thead><tr><th>Öncelik</th><th>Kod / ad</th><th>Min RFM</th><th>Min eğilim</th><th>Maks churn</th><th>Reklam/ay</th><th>Bütçe</th><th class="num">Skor</th><th></th></tr></thead>
+      <tbody>
+      {% for s in segments %}
+        {% set f = 'segf-' ~ s.segment_id %}
+        <tr>
+          <td><input form="{{ f }}" name="priority" value="{{ s.priority }}" class="inp !py-1 !w-14 !text-xs"></td>
+          <td><div class="font-mono text-[11px] text-slate-500">{{ s.segment_code }}</div><input form="{{ f }}" name="segment_name" value="{{ s.segment_name }}" class="inp !py-1 !text-xs !w-28"></td>
+          <td><input form="{{ f }}" name="min_rfm" value="{{ s.min_rfm if s.min_rfm is not none else '' }}" class="inp !py-1 !w-16 !text-xs"></td>
+          <td><input form="{{ f }}" name="min_propensity" value="{{ s.min_propensity if s.min_propensity is not none else '' }}" class="inp !py-1 !w-16 !text-xs"></td>
+          <td><input form="{{ f }}" name="max_churn_risk" value="{{ s.max_churn_risk if s.max_churn_risk is not none else '' }}" class="inp !py-1 !w-16 !text-xs"></td>
+          <td><input form="{{ f }}" name="ad_frequency_per_month" value="{{ s.ad_frequency_per_month }}" class="inp !py-1 !w-14 !text-xs"></td>
+          <td><select form="{{ f }}" name="budget_tier" class="inp !py-1 !text-xs !w-24">{% for b in ['none', 'low', 'medium', 'high'] %}<option {% if b == s.budget_tier %}selected{% endif %}>{{ b }}</option>{% endfor %}</select></td>
+          <td class="num">{{ s.scored|int }}</td>
+          <td class="whitespace-nowrap">
+            <form id="{{ f }}" method="post" action="/model/segment/{{ s.segment_id }}" class="inline">
+              <input type="hidden" name="model_id" value="{{ m.model_id }}">
+              <input type="hidden" name="segment_code" value="{{ s.segment_code }}">
+              <input type="hidden" name="description" value="{{ s.description or '' }}">
+              <input type="hidden" name="min_uvs" value="{{ s.min_uvs }}"><input type="hidden" name="max_uvs" value="{{ s.max_uvs }}">
+              <button class="btn-ghost btn-sm">Kaydet</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    <div class="p-5 text-[11px] text-slate-500 leading-relaxed border-t border-slate-100 space-y-1">
+      <p><b>negative / retention</b> kodları ek bir davranış kuralı taşır: 2+ işlem ve churn riski &gt; 0,80 (kaybedilmiş); net harcama LTV eşiğinin altındaysa <i>Dışla</i>, üstündeyse <i>Kurtar</i>. Boş eşik = koşul yok.</p>
+      <p>Geçmiş skorların işaret ettiği segment silinemez (<code>fk_scores_segment</code>, RESTRICT): tarihçe kurgu olmamalı.</p>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+  function sum() {
+    const t = [...document.querySelectorAll('.w-input')].reduce((a, i) => a + (parseFloat(i.value.replace(',', '.')) || 0), 0);
+    const ok = Math.abs(t - 1) < 0.0005;
+    const el = document.getElementById('wsum');
+    if (!el) return;
+    el.textContent = 'Σ ' + t.toFixed(3);
+    el.className = 'text-sm font-semibold tabular-nums ' + (ok ? 'text-emerald-600' : 'text-rose-600');
+    document.getElementById('save-btn').disabled = !ok;
+  }
+  sum();
+</script>
+{% endblock %}

@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% from "macros.html" import flash_card %}
+{% block title %}Aboneler{% endblock %}
+{% block heading %}Aboneler{% endblock %}
+{% block subheading %}Platformu kullanan firmalar, planları ve bu dönemki kota kullanımları — kullanım <code>v_client_quota_usage</code>'dan türetilir, saklanmaz{% endblock %}
+{% block content %}
+<div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+  <div class="card xl:col-span-2 overflow-hidden">
+    <div class="card-h"><span class="card-t">{{ rows|length }} abone</span></div>
+    <table class="tbl">
+      <thead><tr><th>Şirket</th><th>Plan</th><th>Dönem</th><th class="num">Kota kullanımı</th><th class="num">Müşteri</th><th></th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr>
+          <td>
+            <div class="font-medium">{{ r.company_name }}</div>
+            <div class="text-xs text-slate-500">{{ r.contact_email }} · {{ r.industry }}{% if not r.is_active %} · <span class="text-rose-600">pasif</span>{% endif %}</div>
+          </td>
+          <td><span class="badge bg-indigo-50 text-indigo-700">{{ r.plan_name }}</span></td>
+          <td class="text-xs text-slate-600">{{ r.period_start|date }} →</td>
+          <td class="num">
+            <div class="text-xs tabular-nums">{{ r.rows_used|int }} / {{ r.monthly_row_quota|int }}</div>
+            <div class="mt-1 w-40 ml-auto h-1.5 rounded-full bg-slate-200 overflow-hidden">
+              <div class="h-full {% if r.usage_pct >= 95 %}bg-rose-500{% elif r.usage_pct >= 75 %}bg-amber-500{% else %}bg-emerald-500{% endif %}" style="width: {{ [r.usage_pct, 100]|min }}%"></div>
+            </div>
+            <div class="text-[11px] text-slate-500 mt-0.5">kalan {{ r.rows_remaining|int }} satır</div>
+          </td>
+          <td class="num">{{ r.customers|int }}</td>
+          <td class="text-right whitespace-nowrap">
+            <a href="/aboneler?duzenle={{ r.client_id }}" class="btn-ghost btn-sm">Düzenle</a>
+            <form method="post" action="/aboneler/{{ r.client_id }}/sil" class="inline"
+                  onsubmit="return confirm('{{ r.company_name }} ve TÜM verisi (veri setleri, müşteriler, skorlar) silinecek. Emin misiniz?')">
+              <button class="btn-danger btn-sm">Sil</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    {% set e = editing or {} %}
+    {% set v = form if form else e %}
+    <div class="card-h"><span class="card-t">{% if editing %}Aboneyi düzenle{% else %}Yeni abone{% endif %}</span>
+      {% if editing %}<a href="/aboneler" class="text-xs text-slate-500 hover:underline">vazgeç</a>{% endif %}</div>
+    <form method="post" action="{% if editing %}/aboneler/{{ e.client_id }}{% else %}/aboneler{% endif %}" class="p-5 space-y-3">
+      {% if form_error %}{{ flash_card(form_error) }}{% endif %}
+      <div><label class="lbl">Şirket adı</label><input name="company_name" class="inp" required value="{{ v.company_name or '' }}"></div>
+      <div><label class="lbl">İletişim e-postası</label><input name="contact_email" class="inp" required value="{{ v.contact_email or '' }}"></div>
+      <div><label class="lbl">Sektör</label><input name="industry" class="inp" required value="{{ v.industry or '' }}"></div>
+      <div class="grid grid-cols-2 gap-3">
+        <div><label class="lbl">Plan</label>
+          <select name="plan_name" class="inp">
+            {% for p, q in [('free', 5000), ('pro', 250000), ('enterprise', 2000000)] %}
+              <option value="{{ p }}" {% if v.plan_name == p %}selected{% endif %}>{{ p }} ({{ q|int }})</option>
+            {% endfor %}
+          </select></div>
+        <div><label class="lbl">Aylık kota (boş = plan)</label><input name="monthly_row_quota" class="inp" value="{{ v.monthly_row_quota or '' }}"></div>
+      </div>
+      <div><label class="lbl">Fatura dönemi başlangıcı</label><input type="date" name="billing_period_start" class="inp" value="{{ v.billing_period_start or '' }}"></div>
+      {% if editing %}
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="is_active" {% if v.is_active in (true, 'on') %}checked{% endif %}> Aktif</label>
+      {% endif %}
+      <button class="btn-primary w-full">{% if editing %}Kaydet{% else %}Abone oluştur{% endif %}</button>
+      <p class="text-[11px] text-slate-500 leading-relaxed">Kota, saklanan müşteriyi değil dönemde <b>skorlanan</b> satırı ölçer (BR-08). Kullanım bir sayaç kolonunda değil, <code>score_runs</code>'tan türetilir — sayaç kayabilir, türetme kayamaz.</p>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,20 @@
+{% set missing = mandatory|rejectattr('mapped')|list %}
+<div class="card" id="mandatory-panel" {% if oob_status %}hx-swap-oob="true"{% endif %}>
+  <div class="card-h"><span class="card-t">Zorunlu alanlar (BR-04)</span>
+    <span class="text-xs {% if missing %}text-rose-600{% else %}text-emerald-600{% endif %}">{{ mandatory|length - missing|length }}/{{ mandatory|length }}</span></div>
+  <ul class="p-5 space-y-2 text-sm">
+    {% for m in mandatory %}
+      <li class="flex items-center gap-2">
+        {% if m.mapped %}<span class="text-emerald-600 font-bold">✓</span>{% else %}<span class="text-rose-600 font-bold">✗</span>{% endif %}
+        <span>{{ m.label }}</span> <code class="text-[11px] text-slate-500">{{ m.entity }}.{{ m.field }}</code>
+      </li>
+    {% endfor %}
+  </ul>
+  {% if dataset.status in ('uploaded', 'mapped') %}
+  <form method="post" action="/veri-yukleme/dogrula" class="px-5 pb-5">
+    <input type="hidden" name="dataset_id" value="{{ dataset.dataset_id }}">
+    <button class="btn-primary w-full" {% if missing %}disabled title="Eksik: {{ missing|map(attribute='label')|join(', ') }}"{% endif %}>Doğrula</button>
+    {% if missing %}<p class="mt-2 text-[11px] text-rose-700">Eksik: {{ missing|map(attribute='field')|join(', ') }}. Düğme bir nezaket; asıl kapı veritabanındaki <code>trg_dataset_validate</code> — istek düğmesiz gelse de reddedilir.</p>{% endif %}
+  </form>
+  {% endif %}
+</div>

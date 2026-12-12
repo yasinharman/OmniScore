@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% from "macros.html" import flash_card %}
+{% block title %}Müşteri ekle{% endblock %}
+{% block heading %}Müşteri ekle{% endblock %}
+{% block subheading %}<a href="/musteriler" class="hover:underline">← müşteriler</a>{% endblock %}
+{% block content %}
+<div class="card max-w-2xl">
+  <form method="post" action="/musteriler" class="p-6 space-y-4">
+    {% if form_error %}{{ flash_card(form_error) }}{% endif %}
+    <div class="grid grid-cols-2 gap-4">
+      <div><label class="lbl">Müşteri kimliği (abone içinde benzersiz, BR-01)</label><input name="external_ref" class="inp" required value="{{ customer.external_ref or '' }}"></div>
+      <div><label class="lbl">Kaynak veri seti</label>
+        <select name="source_dataset_id" class="inp">
+          {% for d in datasets %}<option value="{{ d.dataset_id }}" {% if customer.source_dataset_id|string == d.dataset_id|string %}selected{% endif %}>{{ d.dataset_name }}</option>{% endfor %}
+        </select></div>
+      <div><label class="lbl">Ad</label><input name="first_name" class="inp" value="{{ customer.first_name or '' }}"></div>
+      <div><label class="lbl">Soyad</label><input name="last_name" class="inp" value="{{ customer.last_name or '' }}"></div>
+      <div><label class="lbl">E-posta (isteğe bağlı, BR-02)</label><input name="email" class="inp" value="{{ customer.email or '' }}"></div>
+      <div><label class="lbl">Ülke kodu</label><input name="country_code" class="inp" maxlength="2" value="{{ customer.country_code or 'TR' }}"></div>
+    </div>
+    <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="consent_marketing" {% if customer.consent_marketing %}checked{% endif %}> Pazarlama izni var (KVKK — varsayılan: yok)</label>
+    <div class="flex gap-2"><button class="btn-primary">Kaydet</button><a href="/musteriler" class="btn-ghost">Vazgeç</a></div>
+  </form>
+</div>
+{% endblock %}

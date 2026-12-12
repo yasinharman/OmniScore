@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Kategoriler{% endblock %}
+{% block heading %}Kategoriler{% endblock %}
+{% block subheading %}<a href="/musteriler" class="hover:underline">← müşteriler</a> · abone tanımlı, hiyerarşik sözlük — <code>parent_category_id</code> özyineli ilişkisi{% endblock %}
+{% block content %}
+<div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+  <div class="card xl:col-span-2 overflow-hidden">
+    <table class="tbl">
+      <thead><tr><th>Kategori</th><th>Slug</th><th class="num">İşlem</th><th>Düzenle</th><th></th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr>
+          <td>{% if r.parent_category_id %}<span class="text-slate-400 mr-1">└</span>{% endif %}<span class="{% if not r.parent_category_id %}font-semibold{% endif %}">{{ r.label }}</span>
+              {% if r.parent_label %}<span class="text-xs text-slate-400"> · {{ r.parent_label }}</span>{% endif %}</td>
+          <td class="font-mono text-xs">{{ r.slug }}</td>
+          <td class="num">{{ r.orders|int }}</td>
+          <td>
+            <form method="post" action="/kategoriler/{{ r.category_id }}" class="flex gap-1.5">
+              <input name="label" value="{{ r.label }}" class="inp !py-1 !text-xs !w-40">
+              <input type="hidden" name="slug" value="{{ r.slug }}">
+              <select name="parent_category_id" class="inp !py-1 !text-xs !w-32">
+                <option value="">— üst yok —</option>
+                {% for p in rows if not p.parent_category_id and p.category_id != r.category_id %}<option value="{{ p.category_id }}" {% if p.category_id == r.parent_category_id %}selected{% endif %}>{{ p.label }}</option>{% endfor %}
+              </select>
+              <button class="btn-ghost btn-sm">Kaydet</button>
+            </form>
+          </td>
+          <td><form method="post" action="/kategoriler/{{ r.category_id }}/sil" onsubmit="return confirm('Kategori silinsin mi?')"><button class="text-xs text-rose-600 hover:underline">sil</button></form></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="card">
+    <div class="card-h"><span class="card-t">Yeni kategori</span></div>
+    <form method="post" action="/kategoriler" class="p-5 space-y-3">
+      <div><label class="lbl">Ad</label><input name="label" class="inp" required></div>
+      <div><label class="lbl">Üst kategori</label>
+        <select name="parent_category_id" class="inp"><option value="">— üst yok —</option>
+          {% for p in rows if not p.parent_category_id %}<option value="{{ p.category_id }}">{{ p.label }}</option>{% endfor %}
+        </select></div>
+      <button class="btn-primary w-full">Ekle</button>
+      <p class="text-[11px] text-slate-500">İşlemi olan ya da alt kategorisi olan kategori silinemez (ON DELETE RESTRICT). İçe aktarmada bilinmeyen kategori adı otomatik oluşturulur.</p>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}OmniScore{% endblock %} · OmniScore</title>
+  <script src="/static/vendor/tailwindcss.js"></script>
+  <script src="/static/vendor/htmx.min.js" defer></script>
+  <script>
+    tailwind.config = { theme: { extend: {
+      fontFamily: { sans: ['Inter', 'ui-sans-serif', 'system-ui', 'Segoe UI', 'Roboto', 'sans-serif'] },
+      colors: { brand: { 50: '#eef2ff', 100: '#e0e7ff', 500: '#6366f1', 600: '#4f46e5', 700: '#4338ca', 900: '#1e1b4b' } }
+    } } };
+  </script>
+  <style type="text/tailwindcss">
+    @layer components {
+      .card { @apply bg-white rounded-xl border border-slate-200 shadow-sm; }
+      .card-h { @apply px-5 py-3 border-b border-slate-100 flex items-center justify-between gap-3; }
+      .card-t { @apply text-sm font-semibold text-slate-800; }
+      .btn { @apply inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium transition disabled:opacity-40 disabled:cursor-not-allowed; }
+      .btn-primary { @apply btn bg-brand-600 text-white hover:bg-brand-700; }
+      .btn-ghost { @apply btn bg-white border border-slate-300 text-slate-700 hover:bg-slate-50; }
+      .btn-danger { @apply btn bg-white border border-rose-300 text-rose-700 hover:bg-rose-50; }
+      .btn-sm { @apply px-2.5 py-1 text-xs; }
+      .inp { @apply block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none; }
+      .lbl { @apply block text-xs font-medium text-slate-600 mb-1; }
+      .tbl { @apply w-full text-sm; }
+      .tbl th { @apply text-left text-xs font-semibold uppercase tracking-wide text-slate-500 px-4 py-2.5 bg-slate-50 border-b border-slate-200; }
+      .tbl td { @apply px-4 py-2.5 border-b border-slate-100 align-middle; }
+      .tbl tr:hover td { @apply bg-slate-50/60; }
+      .badge { @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium; }
+      .num { @apply tabular-nums text-right; }
+      .nav-a { @apply flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-white/10 hover:text-white; }
+      .nav-a.on { @apply bg-white/15 text-white font-medium; }
+    }
+  </style>
+  {% block head %}{% endblock %}
+</head>
+<body class="bg-slate-100 text-slate-800 antialiased">
+{% from "macros.html" import flash_card %}
+<div class="min-h-screen flex">
+  <aside class="w-64 shrink-0 bg-brand-900 text-white flex flex-col">
+    <div class="px-5 py-5 border-b border-white/10">
+      <a href="/dashboard" class="flex items-center gap-2.5">
+        <span class="grid place-items-center w-9 h-9 rounded-lg bg-brand-500 font-bold">O</span>
+        <span>
+          <span class="block font-semibold tracking-tight">OmniScore</span>
+          <span class="block text-[11px] text-indigo-200">Müşteri değeri & segmentasyon</span>
+        </span>
+      </a>
+    </div>
+    <nav class="flex-1 px-3 py-4 space-y-1">
+      {% set items = [
+        ("/dashboard", "Dashboard", "Yönetim"),
+        ("/aboneler", "Aboneler", "Platform operatörü"),
+        ("/veri-yukleme", "Veri Yükleme", "Veri analisti"),
+        ("/musteriler", "Müşteriler", "Pazarlama · denetçi"),
+        ("/skorlama", "Skorlama & Segmentler", "Veri analisti"),
+        ("/model", "Model Ayarları", "Veri analisti")] %}
+      {% for href, label, persona in items %}
+        <a href="{{ href }}" class="nav-a {% if path.startswith(href) or (href == '/musteriler' and path.startswith('/kategoriler')) %}on{% endif %}">
+          <span class="w-1.5 h-1.5 rounded-full {% if path.startswith(href) %}bg-indigo-300{% else %}bg-white/30{% endif %}"></span>
+          <span><span class="block">{{ label }}</span><span class="block text-[10px] text-indigo-300/80">{{ persona }}</span></span>
+        </a>
+      {% endfor %}
+    </nav>
+    <div class="px-5 py-4 border-t border-white/10 text-[11px] text-indigo-200/80 space-y-1">
+      <a href="/docs" class="block hover:text-white">API sözleşmesi · /docs</a>
+      <span class="block">MySQL 8.4 · FastAPI · HTMX</span>
+    </div>
+  </aside>
+
+  <div class="flex-1 min-w-0 flex flex-col">
+    <header class="h-16 bg-white border-b border-slate-200 px-8 flex items-center justify-between">
+      <div>
+        <h1 class="text-lg font-semibold tracking-tight">{% block heading %}{% endblock %}</h1>
+        <p class="text-xs text-slate-500">{% block subheading %}{% endblock %}</p>
+      </div>
+      <form class="flex items-center gap-2" onsubmit="return false">
+        <label class="text-xs text-slate-500">Aktif abone</label>
+        <select class="inp !w-64 !py-1.5" onchange="location.href='/aktif-abone/' + this.value">
+          {% for c in clients %}
+            <option value="{{ c.client_id }}" {% if c.client_id == active_client_id %}selected{% endif %}>{{ c.company_name }}</option>
+          {% else %}
+            <option>— abone yok —</option>
+          {% endfor %}
+        </select>
+      </form>
+    </header>
+    <main class="flex-1 p-8 space-y-6">
+      {% if flash %}{{ flash_card(flash) }}{% endif %}
+      {% if not active_client_id and path != '/aboneler' %}
+        <div class="card p-8 text-center">
+          <p class="text-slate-600">Henüz hiç abone yok. Başlamak için bir abone oluşturun.</p>
+          <a href="/aboneler" class="btn-primary mt-4">Abone oluştur</a>
+        </div>
+      {% else %}
+        {% block content %}{% endblock %}
+      {% endif %}
+    </main>
+  </div>
+</div>
+{% block scripts %}{% endblock %}
+</body>
+</html>

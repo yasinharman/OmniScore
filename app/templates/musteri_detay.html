@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% from "macros.html" import seg_badge, status %}
+{% block title %}{{ c.external_ref }}{% endblock %}
+{% block heading %}{{ c.first_name or '' }} {{ c.last_name or '' }} <span class="font-mono text-sm text-slate-500">{{ c.external_ref }}</span>{% endblock %}
+{% block subheading %}<a href="/musteriler" class="hover:underline">← müşteriler</a> · kaynak: {{ c.dataset_name }}{% endblock %}
+{% block content %}
+{% set last = history[-1] if history else none %}
+<div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
+  {% for label, value, hint in [
+      ("Segment", none, "son run"),
+      ("UVS", last.uvs|num(1) if last else "—", "0–100"),
+      ("Net LTV", c.net_ltv|num, "iade düşülmüş"),
+      ("İşlem sayısı", c.frequency|int if c.frequency is not none else "—", "gelir sayılan"),
+      ("Churn riski", last.churn_risk|num(2) if last else "—", "recency / kişisel eşik")] %}
+    <div class="card p-4">
+      <div class="text-xs text-slate-500">{{ label }}</div>
+      <div class="mt-1 text-xl font-semibold">{% if label == "Segment" %}{{ seg_badge(last.segment_code if last else none, last.segment_name if last else none) }}{% else %}{{ value }}{% endif %}</div>
+      <div class="text-[11px] text-slate-400">{{ hint }}</div>
+    </div>
+  {% endfor %}
+</div>
+
+<div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+  <div class="card xl:col-span-2">
+    <div class="card-h"><span class="card-t">Skor geçmişi</span><span class="text-xs text-slate-500">her run bir satır — composite anahtar (run_id, customer_id)</span></div>
+    <div class="p-5">
+      {% if history %}
+        <canvas id="history" height="110"></canvas>
+        <table class="tbl mt-4 text-xs">
+          <thead><tr><th>Run</th><th>Tarih</th><th>Segment</th><th class="num">UVS</th><th class="num">RFM</th><th class="num">Eğilim</th><th class="num">Churn</th><th class="num">C_ltv</th><th class="num">C_trend</th><th class="num">C_eng</th><th class="num">C_ret</th><th class="num">C_profit</th></tr></thead>
+          <tbody>{% for h in history|reverse %}
+            <tr><td>#{{ h.run_id }}</td><td>{{ h.started_at|date(true) }}</td><td>{{ seg_badge(h.segment_code, h.segment_name) }}</td>
+              <td class="num font-medium">{{ h.uvs|num(1) }}</td><td class="num">{{ h.rfm_score|num(3) }}</td><td class="num">{{ h.propensity_score|num(3) }}</td><td class="num">{{ h.churn_risk|num(2) }}</td>
+              <td class="num">{{ h.c_ltv|num(0) }}</td><td class="num">{{ h.c_trend|num(0) }}</td><td class="num">{{ h.c_engagement|num(0) }}</td><td class="num">{{ h.c_retention|num(0) }}</td><td class="num">{{ h.c_profitability|num(0) }}</td></tr>
+          {% endfor %}</tbody>
+        </table>
+      {% else %}<p class="text-sm text-slate-500">Bu müşteri henüz skorlanmadı.</p>{% endif %}
+    </div>
+  </div>
+
+  <div class="space-y-6">
+    <div class="card">
+      <div class="card-h"><span class="card-t">Kategori yakınlığı</span><span class="text-xs text-slate-500">neyin reklamı yapılmalı</span></div>
+      <ul class="p-5 space-y-3">
+        {% for a in affinity %}
+          <li><div class="flex justify-between text-sm"><span>{{ a.label }}</span><span class="tabular-nums text-slate-600">%{{ (a.affinity_weight * 100)|num(0) }}</span></div>
+            <div class="mt-1 h-1.5 rounded-full bg-slate-200 overflow-hidden"><div class="h-full bg-emerald-500" style="width: {{ a.affinity_weight * 100 }}%"></div></div></li>
+        {% else %}<li class="text-sm text-slate-500">Gelir sayılan işlem yok.</li>{% endfor %}
+      </ul>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><span class="card-t">Profil</span></div>
+      <form method="post" action="/musteriler/{{ c.customer_id }}" class="p-5 space-y-3">
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="lbl">Kimlik</label><input name="external_ref" class="inp" value="{{ c.external_ref }}"></div>
+          <div><label class="lbl">Ülke</label><input name="country_code" class="inp" maxlength="2" value="{{ c.country_code or '' }}"></div>
+          <div><label class="lbl">Ad</label><input name="first_name" class="inp" value="{{ c.first_name or '' }}"></div>
+          <div><label class="lbl">Soyad</label><input name="last_name" class="inp" value="{{ c.last_name or '' }}"></div>
+        </div>
+        <div><label class="lbl">E-posta</label><input name="email" class="inp" value="{{ c.email or '' }}"></div>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="consent_marketing" {% if c.consent_marketing %}checked{% endif %}> Pazarlama izni (BR-14)</label>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="is_active" {% if c.is_active %}checked{% endif %}> Aktif</label>
+        <div class="flex justify-between">
+          <button class="btn-primary">Kaydet</button>
+        </div>
+      </form>
+      <form method="post" action="/musteriler/{{ c.customer_id }}/sil" class="px-5 pb-5"
+            onsubmit="return confirm('Müşteri, tüm işlemleri ve skorlarıyla silinecek (KVKK silme talebi). Emin misiniz?')">
+        <button class="btn-danger w-full">Müşteriyi sil</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="card overflow-hidden">
+  <div class="card-h"><span class="card-t">İşlemler ({{ transactions|length }})</span>
+    <span class="text-xs text-slate-500">net = brüt − indirim − iade, <code>v_transaction_totals</code>'ta türetilir · cancelled/pending gelir sayılmaz (BR-06)</span></div>
+  <table class="tbl text-xs">
+    <thead><tr><th>Tarih</th><th>No</th><th>Kategori</th><th>Kanal</th><th class="num">Brüt</th><th class="num">İndirim</th><th class="num">Net</th><th>Durum / iade</th><th></th></tr></thead>
+    <tbody>
+    {% for t in transactions %}
+      <tr class="{% if not t.is_revenue %}text-slate-400{% endif %}">
+        <td class="whitespace-nowrap">{{ t.transaction_date|date(true) }}</td>
+        <td class="font-mono">{{ t.external_ref }}</td>
+        <td>{{ t.category_label }}</td>
+        <td>{{ t.channel_label or '—' }}</td>
+        <td class="num">{{ t.gross_amount|num }}</td>
+        <td class="num">{{ t.discount_amount|num }}</td>
+        <td class="num font-medium">{{ t.net_amount|num }}</td>
+        <td>
+          <form method="post" action="/islemler/{{ t.transaction_id }}" class="flex items-center gap-1.5">
+            <input type="hidden" name="customer_id" value="{{ c.customer_id }}">
+            <select name="status" class="inp !py-1 !text-xs !w-36">
+              {% for s in ['completed', 'pending', 'cancelled', 'refunded', 'partially_refunded'] %}<option {% if s == t.status %}selected{% endif %}>{{ s }}</option>{% endfor %}
+            </select>
+            <input name="refund_amount" class="inp !py-1 !text-xs !w-24 text-right" value="{{ t.refund_amount }}" title="İade tutarı">
+            <button class="btn-ghost btn-sm">Kaydet</button>
+          </form>
+        </td>
+        <td>
+          <form method="post" action="/islemler/{{ t.transaction_id }}/sil" onsubmit="return confirm('İşlem silinsin mi?')">
+            <input type="hidden" name="customer_id" value="{{ c.customer_id }}">
+            <button class="text-rose-600 hover:underline">sil</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
+{% block scripts %}
+{% if history %}
+<script src="/static/vendor/chart.umd.min.js"></script>
+<script>
+  const h = {{ history|tojson_safe }};
+  new Chart(document.getElementById('history'), {
+    type: 'line',
+    data: { labels: h.map(r => '#' + r.run_id), datasets: [
+      { label: 'UVS', data: h.map(r => r.uvs), borderColor: '#4f46e5', backgroundColor: '#4f46e522', fill: true, tension: .3, yAxisID: 'y' },
+      { label: 'Churn riski', data: h.map(r => r.churn_risk), borderColor: '#f59e0b', tension: .3, yAxisID: 'y1' }] },
+    options: { plugins: { legend: { position: 'bottom' } }, scales: { y: { min: 0, max: 100 }, y1: { position: 'right', min: 0, max: 3, grid: { drawOnChartArea: false } } } }
+  });
+</script>
+{% endif %}
+{% endblock %}

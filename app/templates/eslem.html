@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "macros.html" import status %}
+{% block title %}Kolon eşleme{% endblock %}
+{% block heading %}{{ dataset.dataset_name }}{% endblock %}
+{% block subheading %}{{ dataset.source_filename }} · {{ dataset.file_row_count|int }} satır · <a href="/veri-yukleme" class="hover:underline">← veri setleri</a>{% endblock %}
+{% block content %}
+<div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+  <div class="card xl:col-span-2 overflow-hidden">
+    <div class="card-h">
+      <span class="card-t">Kolon eşleme {{ status(dataset.status) }}</span>
+      <span class="text-xs text-slate-500">Her değişiklik anında kaydedilir — yalnız o satır yeniden çizilir (HTMX)</span>
+    </div>
+    <table class="tbl">
+      <thead><tr><th>CSV kolonu</th><th>Örnek değer</th><th>Kanonik alan</th><th>Dönüşüm</th><th></th></tr></thead>
+      <tbody>
+        {% for h in headers %}{% include "partials/mapping_row.html" %}{% endfor %}
+      </tbody>
+    </table>
+    {% if locked %}<p class="px-5 py-3 text-xs text-slate-500 border-t border-slate-100">Durumu <b>{{ dataset.status }}</b> olan veri setinin eşlemesi kilitlidir.</p>{% endif %}
+  </div>
+
+  <div class="space-y-6">
+    {% include "partials/mandatory_panel.html" %}
+
+    <div class="card">
+      <div class="card-h"><span class="card-t">Sonraki adım</span></div>
+      <div class="p-5 space-y-3 text-sm">
+        {% if dataset.status == 'validated' and not dataset.loaded %}
+          <form method="post" action="/veri-yukleme/{{ dataset.dataset_id }}/aktar">
+            <button class="btn-primary w-full">İçe aktar ({{ dataset.file_row_count|int }} satır)</button>
+          </form>
+          <p class="text-[11px] text-slate-500">Her satır kendi savepoint'inde yazılır: kuralı ihlal eden satır (ör. BR-01, BR-05) yalnız kendisi reddedilir.</p>
+        {% elif dataset.loaded %}
+          <p><b>{{ dataset.loaded|int }}</b> işlem yüklendi{% if dataset.rejected_row_count %}, <b class="text-rose-600">{{ dataset.rejected_row_count|int }}</b> satır reddedildi{% endif %}.</p>
+          <a href="/skorlama" class="btn-primary w-full">Skorlamaya geç →</a>
+        {% elif dataset.status == 'rejected' %}
+          <p class="text-rose-700">Bu veri seti reddedildi.</p>
+        {% else %}
+          <p class="text-slate-600">Zorunlu alanlar eşlenince veri setini doğrulayın.</p>
+          <form method="post" action="/veri-yukleme/{{ dataset.dataset_id }}/reddet" class="flex gap-2">
+            <input name="note" class="inp" placeholder="Red gerekçesi">
+            <button class="btn-danger">Reddet</button>
+          </form>
+        {% endif %}
+        {% if dataset.validation_note %}<p class="text-xs text-slate-500 border-t border-slate-100 pt-3">{{ dataset.validation_note }}</p>{% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if preview %}
+<div class="card overflow-hidden">
+  <div class="card-h"><span class="card-t">Dosya önizlemesi (ilk {{ preview|length }} satır)</span></div>
+  <div class="overflow-x-auto">
+    <table class="tbl text-xs">
+      <thead><tr>{% for h in headers %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for r in preview %}<tr>{% for h in headers %}<td class="whitespace-nowrap">{{ r.get(h, '') }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

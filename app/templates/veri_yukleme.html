@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "macros.html" import status %}
+{% block title %}Veri Yükleme{% endblock %}
+{% block heading %}Veri Yükleme & Kolon Eşleme{% endblock %}
+{% block subheading %}CSV yükle → başlıkları kanonik alanlara eşle → doğrula (BR-04) → içe aktar{% endblock %}
+{% block content %}
+<div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+  <div class="card xl:col-span-2 overflow-hidden">
+    <div class="card-h"><span class="card-t">Veri setleri</span>
+      <span class="text-xs text-slate-500">uploaded → mapped → validated → scored · rejected</span></div>
+    <table class="tbl">
+      <thead><tr><th>Veri seti</th><th>Durum</th><th class="num">Dosya satırı</th><th class="num">Reddedilen</th><th class="num">Yüklenen işlem</th><th class="num">Run</th><th></th></tr></thead>
+      <tbody>
+      {% for d in rows %}
+        <tr>
+          <td><a href="/veri-yukleme/{{ d.dataset_id }}" class="font-medium text-brand-700 hover:underline">{{ d.dataset_name }}</a>
+              <div class="text-xs text-slate-500">{{ d.source_filename }} · {{ d.uploaded_at|date(true) }}</div></td>
+          <td>{{ status(d.status) }}</td>
+          <td class="num">{{ d.file_row_count|int }}</td>
+          <td class="num {% if d.rejected_row_count %}text-rose-600{% endif %}">{{ d.rejected_row_count|int }}</td>
+          <td class="num">{{ d.loaded|int }}</td>
+          <td class="num">{{ d.runs|int }}</td>
+          <td class="text-right whitespace-nowrap">
+            <a href="/veri-yukleme/{{ d.dataset_id }}" class="btn-ghost btn-sm">Aç</a>
+            <form method="post" action="/veri-yukleme/{{ d.dataset_id }}/sil" class="inline"
+                  onsubmit="return confirm('Veri seti silinsin mi?')"><button class="btn-danger btn-sm">Sil</button></form>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7" class="text-center text-slate-500 py-8">Bu abonenin henüz veri seti yok.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <div class="card-h"><span class="card-t">CSV yükle</span></div>
+    <form method="post" action="/veri-yukleme" enctype="multipart/form-data" class="p-5 space-y-3">
+      <div><label class="lbl">Veri seti adı (isteğe bağlı)</label><input name="dataset_name" class="inp" placeholder="ör. aralik-2026-siparisler"></div>
+      <div><label class="lbl">Dosya (.csv, ; ya da , ayırıcılı, en fazla 5 MB)</label>
+        <input type="file" name="file" accept=".csv,text/csv" required class="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-2 file:text-brand-700"></div>
+      <button class="btn-primary w-full">Yükle</button>
+      <p class="text-[11px] text-slate-500 leading-relaxed">Her satır bir işlemdir; müşteri kolonları aynı satırda tekrar eder. Abone kendi başlıklarını kullanır, sistem onları ekranda kanonik alanlara eşletir — dosya biçimi dayatılmaz.</p>
+      <a href="/veri-yukleme/ornek.csv" class="text-xs text-brand-700 hover:underline">Örnek CSV indir (6 satır, 1'i kasıtlı bozuk)</a>
+    </form>
+  </div>
+</div>
+{% endblock %}
